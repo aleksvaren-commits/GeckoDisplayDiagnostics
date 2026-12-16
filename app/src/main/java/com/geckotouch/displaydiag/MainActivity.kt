@@ -4,11 +4,11 @@ import android.app.Activity
 import android.app.ActivityManager
 import android.content.Intent
 import android.graphics.Color
+import android.hardware.display.DisplayManager
 import android.os.Build
 import android.os.Bundle
 import android.util.DisplayMetrics
 import android.view.Gravity
-import android.view.WindowManager
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -16,7 +16,6 @@ import android.widget.TextView
 import java.io.File
 
 class MainActivity : Activity() {
-    private val green = Color.rgb(96, 216, 18)
     private val darkGreen = Color.rgb(6, 125, 6)
     private val dark = Color.rgb(55, 60, 55)
     private val cream = Color.rgb(247, 249, 242)
@@ -29,18 +28,13 @@ class MainActivity : Activity() {
         window.statusBarColor = cream
         window.navigationBarColor = cream
         window.decorView.systemUiVisibility = android.view.View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or android.view.View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
-
-        val root = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(22, 16, 22, 16)
-            setBackgroundColor(cream)
-        }
+        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(22, 16, 22, 16); setBackgroundColor(cream) }
         root.addView(TextView(this).apply {
-            text = "GECKO DISPLAY DIAGNOSTICS 0.1\nAmlogic / Android display probe"
+            text = "GECKO DISPLAY DIAGNOSTICS 0.2\nAmlogic T7 / Android display pipeline probe"
             textSize = 23f; setTextColor(darkGreen); setTypeface(null, android.graphics.Typeface.BOLD)
         })
         root.addView(TextView(this).apply {
-            text = "Только чтение. Приложение не изменяет параметры дисплея, sysfs или прошивку. Accessibility и MediaProjection не используются."
+            text = "Только чтение. Не изменяет параметры дисплея, sysfs или прошивку. Не использует Accessibility, MediaProjection или root."
             textSize = 14f; setTextColor(dark); setPadding(0, 8, 0, 12)
         })
         val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
@@ -48,11 +42,10 @@ class MainActivity : Activity() {
         actions.addView(Button(this).apply { text = "ПОДЕЛИТЬСЯ ОТЧЁТОМ"; setOnClickListener { shareReport() } })
         root.addView(actions)
         output = TextView(this).apply {
-            text = "Нажмите «СОБРАТЬ ДИАГНОСТИКУ».\n\nБудут проверены доступные системные свойства, характеристики дисплея и наличие известных интерфейсов Amlogic: free_scale, free_scale_axis, window_axis."
+            text = "Нажмите «СОБРАТЬ ДИАГНОСТИКУ». Версия 0.2 дополнительно ищет доступные OSD/DRM/display-узлы, параметры геометрии, сведения о физических дисплеях и режимах вывода."
             textSize = 14f; setTextColor(dark); setPadding(12, 12, 12, 12); setBackgroundColor(Color.WHITE)
         }
-        val scroll = ScrollView(this)
-        scroll.addView(output)
+        val scroll = ScrollView(this); scroll.addView(output)
         root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
         setContentView(root)
     }
@@ -71,52 +64,91 @@ class MainActivity : Activity() {
         lines += "Android: ${Build.VERSION.RELEASE} (SDK ${Build.VERSION.SDK_INT})"
         lines += "Build fingerprint: ${Build.FINGERPRINT}"
 
-        section("DISPLAY")
-        val display = if (Build.VERSION.SDK_INT >= 30) display else @Suppress("DEPRECATION") windowManager.defaultDisplay
+        section("DISPLAY MODES")
+        val d = if (Build.VERSION.SDK_INT >= 30) display else @Suppress("DEPRECATION") windowManager.defaultDisplay
         val metrics = DisplayMetrics()
         @Suppress("DEPRECATION")
-        display?.getRealMetrics(metrics)
+        d?.getRealMetrics(metrics)
         lines += "Real size: ${metrics.widthPixels} x ${metrics.heightPixels}"
         lines += "Density: ${metrics.density} (${metrics.densityDpi} dpi)"
-        lines += "Refresh rate: ${display?.refreshRate ?: "unknown"} Hz"
-        lines += "Rotation: ${display?.rotation ?: "unknown"}"
+        lines += "Refresh rate: ${d?.refreshRate ?: "unknown"} Hz"
+        lines += "Rotation: ${d?.rotation ?: "unknown"}"
+        if (d != null && Build.VERSION.SDK_INT >= 23) runCatching {
+            lines += "Active mode: ${d.mode.physicalWidth}x${d.mode.physicalHeight}@${d.mode.refreshRate}Hz (id=${d.mode.modeId})"
+            lines += "Supported modes: " + d.supportedModes.joinToString { "${it.physicalWidth}x${it.physicalHeight}@${it.refreshRate}Hz#${it.modeId}" }
+        }.onFailure { lines += "Mode query error: ${it.javaClass.simpleName}" }
+        val dm = getSystemService(DISPLAY_SERVICE) as DisplayManager
+        dm.displays.forEach { ext ->
+            lines += "Display id=${ext.displayId}, name=${ext.name}, state=${ext.state}, flags=${ext.flags}, type=${ext.type}"
+            if (Build.VERSION.SDK_INT >= 23) runCatching { lines += "  mode=${ext.mode.physicalWidth}x${ext.mode.physicalHeight}@${ext.mode.refreshRate}Hz; supported=${ext.supportedModes.size}" }
+        }
         val am = getSystemService(ACTIVITY_SERVICE) as ActivityManager
-        lines += "OpenGL ES requirement reported by system: ${am.deviceConfigurationInfo.reqGlEsVersion.toString(16)}"
+        lines += "OpenGL ES requirement: 0x${am.deviceConfigurationInfo.reqGlEsVersion.toString(16)}"
 
-        section("SYSTEM PROPERTIES (getprop)")
-        val propertyKeys = listOf("ro.hardware", "ro.board.platform", "ro.product.board", "ro.product.device", "ro.build.version.incremental", "ro.build.fingerprint", "ro.boot.hardware", "ro.vendor.platform", "ro.opengles.version")
-        propertyKeys.forEach { key -> lines += "$key = ${readProperty(key)}" }
+        section("SYSTEM PROPERTIES")
+        listOf("ro.hardware", "ro.board.platform", "ro.product.board", "ro.product.device", "ro.build.version.incremental", "ro.build.fingerprint", "ro.boot.hardware", "ro.vendor.platform", "ro.opengles.version", "ro.hardware.egl", "ro.hardware.vulkan", "vendor.hwc", "ro.soc.manufacturer", "ro.soc.model").forEach { key -> lines += "$key = ${readProperty(key)}" }
 
-        section("AMLOGIC / DISPLAY SYSFS READ-ONLY PROBES")
-        val paths = listOf(
-            "/sys/class/graphics/fb0/free_scale",
-            "/sys/class/graphics/fb0/free_scale_axis",
-            "/sys/class/graphics/fb0/window_axis",
-            "/sys/class/graphics/fb0/scale", "/sys/class/graphics/fb0/virtual_size",
+        section("KNOWN SYSFS DISPLAY NODES")
+        listOf(
+            "/sys/class/graphics/fb0/free_scale", "/sys/class/graphics/fb0/free_scale_axis", "/sys/class/graphics/fb0/window_axis",
+            "/sys/class/graphics/fb0/scale", "/sys/class/graphics/fb0/virtual_size", "/sys/class/graphics/fb0/mode",
             "/sys/class/display/axis", "/sys/class/display/mode", "/sys/class/display/display_mode",
-            "/sys/class/video/axis", "/sys/class/video/screen_mode",
-            "/sys/class/graphics/fb0/mode", "/sys/class/graphics/fb0/name",
-            "/sys/module/am_vecm/parameters", "/sys/class/amlvideo", "/sys/class/aml_media"
-        )
-        paths.forEach { path ->
+            "/sys/class/video/axis", "/sys/class/video/screen_mode", "/sys/module/am_vecm/parameters"
+        ).forEach { lines += describePath(File(it)) }
+
+        section("DISCOVERED DISPLAY / OSD / DRM NODES")
+        val roots = listOf("/sys/class/graphics", "/sys/class/display", "/sys/class/video", "/sys/class/drm", "/sys/devices/platform")
+        val interesting = Regex("(?i)(scale|axis|window|osd|plane|display|mode|blend|crop|free|size|position|transform|rotation|fb[0-9])")
+        val seen = linkedSetOf<String>()
+        roots.forEach { rootPath ->
+            val root = File(rootPath)
+            if (!root.exists() || !root.canRead()) lines += "$rootPath: ROOT_NOT_VISIBLE_OR_NOT_READABLE"
+            else scanTree(root, 0, 3, 500, interesting, seen).forEach { lines += it }
+        }
+        lines += "Unique scanned entries: ${seen.size}; depth <= 3; per-root budget <= 500."
+
+        section("DISPLAY DEVICE / DEBUG PATHS")
+        listOf("/sys/kernel/debug/dri", "/sys/kernel/debug", "/sys/class/drm", "/dev/dri", "/dev/graphics", "/dev/amvideo", "/dev/ion", "/dev/dma_heap").forEach { path ->
             val f = File(path)
-            val state = when {
-                !f.exists() -> "NOT_FOUND"
-                f.isDirectory -> "DIRECTORY (listing not attempted)"
+            lines += "$path: " + when {
+                !f.exists() -> "NOT_FOUND_OR_HIDDEN"
                 !f.canRead() -> "EXISTS_BUT_NOT_READABLE"
-                else -> "READABLE: ${runCatching { f.readText().trim().take(500) }.getOrElse { "READ_ERROR: ${it.javaClass.simpleName}" }}"
+                f.isDirectory -> "DIRECTORY; entries=${f.list()?.take(40)?.joinToString() ?: "unavailable"}"
+                else -> "EXISTS (file=${f.isFile})"
             }
-            lines += "$path\n  $state"
         }
 
         section("PERMISSIONS / LIMITATIONS")
         lines += "App UID: ${android.os.Process.myUid()}"
         lines += "No root access requested. No sysfs writes performed."
-        lines += "This report only shows nodes visible to an ordinary application. Missing/unreadable nodes do not prove that the kernel lacks the feature."
-        lines += "dumpsys, SurfaceFlinger internals, vendor HAL and protected nodes are not queried by this APK."
-
-        report = "GECKO DISPLAY DIAGNOSTICS 0.1\nGenerated: ${java.util.Date()}\n" + lines.joinToString("\n")
+        lines += "Ordinary-app UID only. No privileged shell commands, dumpsys, hidden SurfaceFlinger APIs or vendor HAL calls."
+        lines += "NOT_FOUND_OR_HIDDEN means the path is not visible to this app; it does not prove the kernel/HAL lacks the feature. SELinux may hide nodes."
+        report = "GECKO DISPLAY DIAGNOSTICS 0.2\nGenerated: ${java.util.Date()}\n" + lines.joinToString("\n")
         output.text = report
+    }
+
+    private fun describePath(f: File): String {
+        val state = when {
+            !f.exists() -> "NOT_FOUND_OR_HIDDEN"
+            f.isDirectory -> "DIRECTORY; entries=${f.list()?.take(30)?.joinToString() ?: "unavailable"}"
+            !f.canRead() -> "EXISTS_BUT_NOT_READABLE"
+            else -> "READABLE: ${runCatching { f.readText().trim().take(350) }.getOrElse { "READ_ERROR: ${it.javaClass.simpleName}" }}"
+        }
+        return "${f.path}\n  $state"
+    }
+
+    private fun scanTree(root: File, depth: Int, maxDepth: Int, budget: Int, pattern: Regex, seen: MutableSet<String>): List<String> {
+        val result = mutableListOf<String>()
+        if (depth > maxDepth || seen.size >= budget || !root.canRead()) return result
+        val children = runCatching { root.listFiles()?.sortedBy { it.name } }.getOrNull() ?: return result
+        for (child in children) {
+            if (seen.size >= budget) break
+            if (!seen.add(child.path)) continue
+            if (pattern.containsMatchIn(child.name)) result += describePath(child)
+            val isLink = runCatching { java.nio.file.Files.isSymbolicLink(child.toPath()) }.getOrDefault(false)
+            if (child.isDirectory && depth < maxDepth && !isLink) result += scanTree(child, depth + 1, maxDepth, budget, pattern, seen)
+        }
+        return result
     }
 
     private fun readProperty(key: String): String = try {
@@ -127,11 +159,9 @@ class MainActivity : Activity() {
     } catch (e: Exception) { "UNAVAILABLE: ${e.javaClass.simpleName}" }
 
     private fun shareReport() {
-        if (report.isBlank()) { runProbe() }
+        if (report.isBlank()) runProbe()
         val intent = Intent(Intent.ACTION_SEND).apply {
-            type = "text/plain"
-            putExtra(Intent.EXTRA_SUBJECT, "Gecko Display Diagnostics 0.1")
-            putExtra(Intent.EXTRA_TEXT, report)
+            type = "text/plain"; putExtra(Intent.EXTRA_SUBJECT, "Gecko Display Diagnostics 0.2"); putExtra(Intent.EXTRA_TEXT, report)
         }
         startActivity(Intent.createChooser(intent, "Отправить диагностический отчёт"))
     }

@@ -1,23 +1,9 @@
-# Gecko Display Diagnostics 0.1
+# Gecko Display Diagnostics 0.2
 
-Диагностическое Android-приложение для Geckotouch SL 14 / Amlogic 311D2 / Android 14.
+Расширенная read-only диагностика дисплейного тракта Amlogic T7 / Android 14.
 
-## Назначение
-Собирает безопасный read-only отчёт о модели устройства, дисплее, системных свойствах и доступности известных sysfs-узлов Amlogic/display (`free_scale`, `free_scale_axis`, `window_axis`).
+Собирает Build fingerprint и SoC properties; активный и поддерживаемые режимы дисплея; известные sysfs-пути Amlogic; ограниченный поиск доступных OSD/DRM/KMS/display-узлов в `/sys/class` и `/sys/devices/platform`; наличие `/dev/dri`, `/dev/graphics`, debugfs и других устройств.
 
-## Важно
-- Не использует Accessibility.
-- Не использует MediaProjection.
-- Не запрашивает root.
-- Не записывает в sysfs и не меняет параметры дисплея.
-- Доступ обычного приложения к sysfs ограничен. `NOT_FOUND` или `EXISTS_BUT_NOT_READABLE` не доказывают отсутствие функции в ядре.
-- Не выполняет `dumpsys`/SurfaceFlinger или чтение защищённых vendor HAL интерфейсов.
+Приложение работает с UID обычного приложения. Не использует root, Accessibility, MediaProjection, скрытые API, `dumpsys` или привилегированные shell-команды. Не пишет в sysfs и не меняет режимы дисплея. `NOT_FOUND_OR_HIDDEN` означает, что путь не виден приложению, но не доказывает отсутствие функции в ядре или HAL. Поиск ограничен глубиной 3 и бюджетом 500 записей на корень.
 
-## Сборка
-GitHub Actions: Build Gecko Display Diagnostics 0.1. APK появится в Artifacts.
-
-## Использование
-1. Установить APK на Geckotouch.
-2. Нажать «СОБРАТЬ ДИАГНОСТИКУ».
-3. Нажать «ПОДЕЛИТЬСЯ ОТЧЁТОМ».
-4. Отправить полученный текстовый отчёт в чат.
+Сборка: GitHub Actions workflow `Build debug APK`; артефакт `app-debug.apk`.
