@@ -30,7 +30,7 @@ class MainActivity : Activity() {
         window.decorView.systemUiVisibility = android.view.View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or android.view.View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
         val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(22, 16, 22, 16); setBackgroundColor(cream) }
         root.addView(TextView(this).apply {
-            text = "GECKO DISPLAY DIAGNOSTICS 0.2\nAmlogic T7 / Android display pipeline probe"
+            text = "GECKO DISPLAY DIAGNOSTICS 0.2.1\nAmlogic T7 / Android display pipeline probe"
             textSize = 23f; setTextColor(darkGreen); setTypeface(null, android.graphics.Typeface.BOLD)
         })
         root.addView(TextView(this).apply {
@@ -77,10 +77,11 @@ class MainActivity : Activity() {
             lines += "Active mode: ${d.mode.physicalWidth}x${d.mode.physicalHeight}@${d.mode.refreshRate}Hz (id=${d.mode.modeId})"
             lines += "Supported modes: " + d.supportedModes.joinToString { "${it.physicalWidth}x${it.physicalHeight}@${it.refreshRate}Hz#${it.modeId}" }
         }.onFailure { lines += "Mode query error: ${it.javaClass.simpleName}" }
+        // Keep external-display probing to stable public properties only.
+        // Some Android vendor SDK stubs expose additional Display fields inconsistently.
         val dm = getSystemService(DISPLAY_SERVICE) as DisplayManager
         dm.displays.forEach { ext ->
-            lines += "Display id=${ext.displayId}, name=${ext.name}, state=${ext.state}, flags=${ext.flags}, type=${ext.type}"
-            if (Build.VERSION.SDK_INT >= 23) runCatching { lines += "  mode=${ext.mode.physicalWidth}x${ext.mode.physicalHeight}@${ext.mode.refreshRate}Hz; supported=${ext.supportedModes.size}" }
+            lines += "Display id=${ext.displayId}, name=${ext.name}"
         }
         val am = getSystemService(ACTIVITY_SERVICE) as ActivityManager
         lines += "OpenGL ES requirement: 0x${am.deviceConfigurationInfo.reqGlEsVersion.toString(16)}"
@@ -123,7 +124,7 @@ class MainActivity : Activity() {
         lines += "No root access requested. No sysfs writes performed."
         lines += "Ordinary-app UID only. No privileged shell commands, dumpsys, hidden SurfaceFlinger APIs or vendor HAL calls."
         lines += "NOT_FOUND_OR_HIDDEN means the path is not visible to this app; it does not prove the kernel/HAL lacks the feature. SELinux may hide nodes."
-        report = "GECKO DISPLAY DIAGNOSTICS 0.2\nGenerated: ${java.util.Date()}\n" + lines.joinToString("\n")
+        report = "GECKO DISPLAY DIAGNOSTICS 0.2.1\nGenerated: ${java.util.Date()}\n" + lines.joinToString("\n")
         output.text = report
     }
 
@@ -161,7 +162,7 @@ class MainActivity : Activity() {
     private fun shareReport() {
         if (report.isBlank()) runProbe()
         val intent = Intent(Intent.ACTION_SEND).apply {
-            type = "text/plain"; putExtra(Intent.EXTRA_SUBJECT, "Gecko Display Diagnostics 0.2"); putExtra(Intent.EXTRA_TEXT, report)
+            type = "text/plain"; putExtra(Intent.EXTRA_SUBJECT, "Gecko Display Diagnostics 0.2.2"); putExtra(Intent.EXTRA_TEXT, report)
         }
         startActivity(Intent.createChooser(intent, "Отправить диагностический отчёт"))
     }
