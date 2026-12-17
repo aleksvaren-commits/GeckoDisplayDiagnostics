@@ -7,6 +7,7 @@ import android.graphics.Color
 import android.hardware.display.DisplayManager
 import android.os.Build
 import android.os.Bundle
+import android.system.Os
 import android.util.DisplayMetrics
 import android.view.Gravity
 import android.widget.Button
@@ -30,7 +31,7 @@ class MainActivity : Activity() {
         window.decorView.systemUiVisibility = android.view.View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or android.view.View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
         val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(22, 16, 22, 16); setBackgroundColor(cream) }
         root.addView(TextView(this).apply {
-            text = "GECKO DISPLAY DIAGNOSTICS 0.2.1\nAmlogic T7 / Android display pipeline probe"
+            text = "GECKO DISPLAY DIAGNOSTICS 0.2.3\nAmlogic T7 / display access & permissions probe"
             textSize = 23f; setTextColor(darkGreen); setTypeface(null, android.graphics.Typeface.BOLD)
         })
         root.addView(TextView(this).apply {
@@ -42,7 +43,7 @@ class MainActivity : Activity() {
         actions.addView(Button(this).apply { text = "ПОДЕЛИТЬСЯ ОТЧЁТОМ"; setOnClickListener { shareReport() } })
         root.addView(actions)
         output = TextView(this).apply {
-            text = "Нажмите «СОБРАТЬ ДИАГНОСТИКУ». Версия 0.2 дополнительно ищет доступные OSD/DRM/display-узлы, параметры геометрии, сведения о физических дисплеях и режимах вывода."
+            text = "Нажмите «СОБРАТЬ ДИАГНОСТИКУ». Версия 0.2.3 дополнительно ищет доступные OSD/DRM/display-узлы, параметры геометрии, сведения о физических дисплеях и режимах вывода."
             textSize = 14f; setTextColor(dark); setPadding(12, 12, 12, 12); setBackgroundColor(Color.WHITE)
         }
         val scroll = ScrollView(this); scroll.addView(output)
@@ -108,6 +109,29 @@ class MainActivity : Activity() {
         }
         lines += "Unique scanned entries: ${seen.size}; depth <= 3; per-root budget <= 500."
 
+        section("DISPLAY ACCESS / OWNERSHIP PROBE")
+        val accessPaths = listOf(
+            "/sys/class/graphics", "/sys/class/display", "/sys/class/video",
+            "/sys/class/drm", "/sys/kernel/debug/dri", "/dev/dri", "/dev/graphics",
+            "/dev/amvideo", "/dev/ion", "/dev/dma_heap",
+            "/sys/class/video/axis", "/sys/class/video/screen_mode",
+            "/sys/class/video/hscaler_8tap_en", "/sys/class/video/pre_hscaler_rate",
+            "/sys/class/video/pre_vscaler_rate", "/sys/class/video/axis_pip",
+            "/sys/class/video/axis_pip2", "/sys/class/video/crop",
+            "/sys/class/video/force_pre_scaler", "/sys/class/drm/card0",
+            "/sys/class/drm/renderD128", "/dev/dri/card0", "/dev/dri/renderD128"
+        )
+        accessPaths.forEach { lines += describeAccess(File(it)) }
+
+        section("DRM NODE DETAILS")
+        listOf("/dev/dri", "/sys/class/drm").forEach { dirPath ->
+            val dir = File(dirPath)
+            lines += "$dirPath: " + if (dir.isDirectory && dir.canRead()) {
+                val entries = dir.listFiles()?.sortedBy { it.name }.orEmpty()
+                if (entries.isEmpty()) "EMPTY_OR_FILTERED" else entries.joinToString("\n") { describeAccess(it) }
+            } else "NOT_VISIBLE_OR_NOT_READABLE"
+        }
+
         section("DISPLAY DEVICE / DEBUG PATHS")
         listOf("/sys/kernel/debug/dri", "/sys/kernel/debug", "/sys/class/drm", "/dev/dri", "/dev/graphics", "/dev/amvideo", "/dev/ion", "/dev/dma_heap").forEach { path ->
             val f = File(path)
@@ -124,8 +148,20 @@ class MainActivity : Activity() {
         lines += "No root access requested. No sysfs writes performed."
         lines += "Ordinary-app UID only. No privileged shell commands, dumpsys, hidden SurfaceFlinger APIs or vendor HAL calls."
         lines += "NOT_FOUND_OR_HIDDEN means the path is not visible to this app; it does not prove the kernel/HAL lacks the feature. SELinux may hide nodes."
-        report = "GECKO DISPLAY DIAGNOSTICS 0.2.1\nGenerated: ${java.util.Date()}\n" + lines.joinToString("\n")
+        report = "GECKO DISPLAY DIAGNOSTICS 0.2.3\nGenerated: ${java.util.Date()}\n" + lines.joinToString("\n")
         output.text = report
+    }
+
+    private fun describeAccess(f: File): String {
+        if (!f.exists()) return "${f.path}: NOT_FOUND_OR_HIDDEN"
+        val stat = runCatching { Os.stat(f.absolutePath) }.getOrNull()
+        val mode = stat?.st_mode?.let { "0${Integer.toOctalString(it and 0xFFF)}" } ?: "unavailable"
+        val owner = stat?.let { "uid=${it.st_uid}, gid=${it.st_gid}, mode=$mode" } ?: "owner/mode unavailable"
+        val kind = when { f.isDirectory -> "directory"; f.isFile -> "file"; else -> "node/other" }
+        val read = runCatching { f.canRead() }.getOrDefault(false)
+        val write = runCatching { f.canWrite() }.getOrDefault(false)
+        val content = if (f.isFile && read) runCatching { f.readText().trim().take(180) }.getOrElse { "READ_ERROR:${it.javaClass.simpleName}" } else "not read"
+        return "${f.path}: $kind; $owner; appReadable=$read; appWritable=$write; value=$content"
     }
 
     private fun describePath(f: File): String {
@@ -162,7 +198,7 @@ class MainActivity : Activity() {
     private fun shareReport() {
         if (report.isBlank()) runProbe()
         val intent = Intent(Intent.ACTION_SEND).apply {
-            type = "text/plain"; putExtra(Intent.EXTRA_SUBJECT, "Gecko Display Diagnostics 0.2.2"); putExtra(Intent.EXTRA_TEXT, report)
+            type = "text/plain"; putExtra(Intent.EXTRA_SUBJECT, "Gecko Display Diagnostics 0.2.3"); putExtra(Intent.EXTRA_TEXT, report)
         }
         startActivity(Intent.createChooser(intent, "Отправить диагностический отчёт"))
     }
