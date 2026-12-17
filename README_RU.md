@@ -16,8 +16,15 @@
 Версия 0.2.2: упрощено перечисление дополнительных дисплеев до стабильных публичных полей `displayId` и `name`, чтобы исключить несовместимые свойства vendor SDK.
 
 
-## Версия 0.2.3 — Display Access & Permissions Probe
+## Версия 0.2.4 — Display Access & Permissions Probe
 
 Дополнительно собирает только читаемую информацию о доступе приложения к sysfs, DRM и display-узлам: доступность, тип узла, UID/GID владельца, режим доступа, результат `canRead/canWrite` и короткое значение файла там, где чтение разрешено. Никаких записей, root-команд, Accessibility или MediaProjection. `canWrite` — только проверка API-доступа, запись не выполняется.
 
 Особенно важны результаты для `/dev/dri/card0`, `/dev/dri/renderD128`, `/sys/class/video/hscaler_8tap_en`, `/sys/class/video/pre_hscaler_rate`, `/sys/class/video/pre_vscaler_rate` и OSD/DRM каталогов.
+
+
+## Дополнения 0.2.4
+- Читает стандартные sysfs-атрибуты DRM-коннекторов (`status`, `enabled`, `dpms`, `modes` и доступные дополнительные поля).
+- Выполняет только безопасный тест `open()`/`close()` для `/dev/dri/card0`, `/dev/dri/renderD128` и `/dev/amvideo` в режимах O_RDONLY и O_RDWR.
+- Не вызывает DRM ioctl, не меняет режимы, не записывает в sysfs и не выполняет modeset.
+- Успешное открытие устройства не означает наличия прав на управление экраном или DRM-плоскостями.

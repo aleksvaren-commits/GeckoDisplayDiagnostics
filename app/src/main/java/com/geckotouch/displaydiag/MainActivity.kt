@@ -8,6 +8,7 @@ import android.hardware.display.DisplayManager
 import android.os.Build
 import android.os.Bundle
 import android.system.Os
+import android.system.OsConstants
 import android.util.DisplayMetrics
 import android.view.Gravity
 import android.widget.Button
@@ -31,7 +32,7 @@ class MainActivity : Activity() {
         window.decorView.systemUiVisibility = android.view.View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or android.view.View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
         val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(22, 16, 22, 16); setBackgroundColor(cream) }
         root.addView(TextView(this).apply {
-            text = "GECKO DISPLAY DIAGNOSTICS 0.2.3\nAmlogic T7 / display access & permissions probe"
+            text = "GECKO DISPLAY DIAGNOSTICS 0.2.4\nAmlogic T7 / DRM connector & device-open probe"
             textSize = 23f; setTextColor(darkGreen); setTypeface(null, android.graphics.Typeface.BOLD)
         })
         root.addView(TextView(this).apply {
@@ -43,7 +44,7 @@ class MainActivity : Activity() {
         actions.addView(Button(this).apply { text = "ПОДЕЛИТЬСЯ ОТЧЁТОМ"; setOnClickListener { shareReport() } })
         root.addView(actions)
         output = TextView(this).apply {
-            text = "Нажмите «СОБРАТЬ ДИАГНОСТИКУ». Версия 0.2.3 дополнительно ищет доступные OSD/DRM/display-узлы, параметры геометрии, сведения о физических дисплеях и режимах вывода."
+            text = "Нажмите «СОБРАТЬ ДИАГНОСТИКУ». Версия 0.2.4 проверяет DRM-узлы безопасным открытием/закрытием без ioctl и записи, а также читает состояние DRM-коннекторов."
             textSize = 14f; setTextColor(dark); setPadding(12, 12, 12, 12); setBackgroundColor(Color.WHITE)
         }
         val scroll = ScrollView(this); scroll.addView(output)
@@ -123,6 +124,29 @@ class MainActivity : Activity() {
         )
         accessPaths.forEach { lines += describeAccess(File(it)) }
 
+        section("DRM CONNECTOR / PLANE SYSFS DETAILS")
+        val drmRoot = File("/sys/class/drm")
+        if (drmRoot.isDirectory && drmRoot.canRead()) {
+            drmRoot.listFiles()?.sortedBy { it.name }?.forEach { entry ->
+                if (entry.name.startsWith("card") && entry.isDirectory) {
+                    lines += "OBJECT ${entry.name}: ${if (entry.name.contains("-")) "connector candidate" else "card/device"}"
+                    listOf("status", "enabled", "dpms", "modes", "mode", "uevent", "name", "type", "type_id", "scale").forEach { attr ->
+                        val f = File(entry, attr)
+                        if (f.exists()) lines += "  ${f.path}: ${if (f.canRead()) runCatching { f.readText().trim().take(500) }.getOrElse { "READ_ERROR:${it.javaClass.simpleName}" } else "NOT_READABLE"}"
+                    }
+                }
+            }
+        } else {
+            lines += "/sys/class/drm: NOT_VISIBLE_OR_NOT_READABLE"
+        }
+        lines += "Note: standard sysfs connector attributes do not enumerate DRM planes or prove that Android composition can be scaled."
+
+        section("DRM DEVICE OPEN TEST (OPEN/CLOSE ONLY; NO IOCTL / NO WRITE)")
+        listOf("/dev/dri/card0", "/dev/dri/renderD128", "/dev/amvideo").forEach { path ->
+            lines += probeDeviceOpen(File(path))
+        }
+        lines += "Successful open only confirms that the process can obtain a file descriptor. It does NOT prove modeset, plane, or full-screen control permission."
+
         section("DRM NODE DETAILS")
         listOf("/dev/dri", "/sys/class/drm").forEach { dirPath ->
             val dir = File(dirPath)
@@ -148,8 +172,25 @@ class MainActivity : Activity() {
         lines += "No root access requested. No sysfs writes performed."
         lines += "Ordinary-app UID only. No privileged shell commands, dumpsys, hidden SurfaceFlinger APIs or vendor HAL calls."
         lines += "NOT_FOUND_OR_HIDDEN means the path is not visible to this app; it does not prove the kernel/HAL lacks the feature. SELinux may hide nodes."
-        report = "GECKO DISPLAY DIAGNOSTICS 0.2.3\nGenerated: ${java.util.Date()}\n" + lines.joinToString("\n")
+        report = "GECKO DISPLAY DIAGNOSTICS 0.2.4\nGenerated: ${java.util.Date()}\n" + lines.joinToString("\n")
         output.text = report
+    }
+
+    private fun probeDeviceOpen(file: File): String {
+        if (!file.exists()) return "${file.path}: NOT_FOUND_OR_HIDDEN"
+        fun attempt(flags: Int): String {
+            return try {
+                val fd = Os.open(file.absolutePath, flags, 0)
+                Os.close(fd)
+                "SUCCESS"
+            } catch (e: Exception) {
+                val detail = if (e is android.system.ErrnoException) "errno=${e.errno}" else e.javaClass.simpleName
+                "FAILED($detail)"
+            }
+        }
+        val readOnly = attempt(OsConstants.O_RDONLY or OsConstants.O_CLOEXEC)
+        val readWrite = attempt(OsConstants.O_RDWR or OsConstants.O_CLOEXEC)
+        return "${file.path}: open(O_RDONLY)=$readOnly; open(O_RDWR)=$readWrite; descriptor closed immediately"
     }
 
     private fun describeAccess(f: File): String {
@@ -198,7 +239,7 @@ class MainActivity : Activity() {
     private fun shareReport() {
         if (report.isBlank()) runProbe()
         val intent = Intent(Intent.ACTION_SEND).apply {
-            type = "text/plain"; putExtra(Intent.EXTRA_SUBJECT, "Gecko Display Diagnostics 0.2.3"); putExtra(Intent.EXTRA_TEXT, report)
+            type = "text/plain"; putExtra(Intent.EXTRA_SUBJECT, "Gecko Display Diagnostics 0.2.4"); putExtra(Intent.EXTRA_TEXT, report)
         }
         startActivity(Intent.createChooser(intent, "Отправить диагностический отчёт"))
     }
