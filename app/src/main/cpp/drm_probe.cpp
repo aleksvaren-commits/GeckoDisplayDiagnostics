@@ -124,12 +124,6 @@ static void printProperty(int fd, uint32_t id, uint64_t value, std::ostringstrea
     o << "\n";
 }
 static void printObjectProperties(int fd, uint32_t object, uint32_t type, std::ostringstream& o) {
-    drm_mode_obj_get_properties_local q{}; q.count_props=0;
-    // First call obtains the property count; null pointers are intentional.
-    if (!callIoctl(fd, DRM_IOCTL_MODE_OBJ_GETPROPERTIES_LOCAL, (void*)&(drm_mode_obj_get_properties_local{0,0,0}))) {
-        // Retry with the real object id below; the temporary aggregate above is not used for the query.
-    }
-    q = {}; q.count_props=0;
     struct ObjProps { uint32_t count_props; uint64_t props_ptr, prop_values_ptr; uint32_t obj_id, obj_type; };
     ObjProps obj{}; obj.obj_id=object; obj.obj_type=type;
     unsigned long req = _IOWR('d', 0xB9, ObjProps);
