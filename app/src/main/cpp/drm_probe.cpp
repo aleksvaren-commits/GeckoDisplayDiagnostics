@@ -45,6 +45,7 @@ struct drm_mode_get_plane_local {
 struct drm_mode_obj_get_properties_local {
     uint32_t count_props; uint64_t props_ptr, prop_values_ptr;
 };
+struct drm_mode_property_enum_local { uint64_t value; char name[32]; };
 struct drm_mode_get_property_local {
     uint64_t values_ptr, enum_blob_ptr;
     uint32_t prop_id, flags;
@@ -102,7 +103,7 @@ static void printCaps(int fd, std::ostringstream& o) {
 static void printProperty(int fd, uint32_t id, uint64_t value, std::ostringstream& o) {
     drm_mode_get_property_local p{}; p.prop_id=id;
     if (!callIoctl(fd, DRM_IOCTL_MODE_GETPROPERTY_LOCAL, &p)) { o << "    property id=" << id << " query failed: " << errText() << "\n"; return; }
-    std::vector<uint64_t> values(p.count_values), enums(p.count_enum_blobs);
+    std::vector<uint64_t> values(p.count_values); std::vector<drm_mode_property_enum_local> enums(p.count_enum_blobs);
     p.values_ptr=reinterpret_cast<uint64_t>(values.data());
     p.enum_blob_ptr=reinterpret_cast<uint64_t>(enums.data());
     if (!callIoctl(fd, DRM_IOCTL_MODE_GETPROPERTY_LOCAL, &p)) { o << "    property id=" << id << " detail failed: " << errText() << "\n"; return; }
