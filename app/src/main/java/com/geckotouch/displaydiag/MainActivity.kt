@@ -32,7 +32,7 @@ class MainActivity : Activity() {
         window.decorView.systemUiVisibility = android.view.View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or android.view.View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
         val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(22, 16, 22, 16); setBackgroundColor(cream) }
         root.addView(TextView(this).apply {
-            text = "GECKO DISPLAY DIAGNOSTICS 0.3.0\nAmlogic T7 / DRM capabilities, planes & writeback probe"
+            text = "GECKO DISPLAY DIAGNOSTICS 0.4.0\nAmlogic T7 / DRM state, Writeback & HWC inspector"
             textSize = 23f; setTextColor(darkGreen); setTypeface(null, android.graphics.Typeface.BOLD)
         })
         root.addView(TextView(this).apply {
@@ -44,7 +44,7 @@ class MainActivity : Activity() {
         actions.addView(Button(this).apply { text = "ПОДЕЛИТЬСЯ ОТЧЁТОМ"; setOnClickListener { shareReport() } })
         root.addView(actions)
         output = TextView(this).apply {
-            text = "Нажмите «СОБРАТЬ ДИАГНОСТИКУ». Версия 0.3.0 дополнительно запрашивает DRM resources, planes и свойства коннекторов только информационными ioctl."
+            text = "Нажмите «СОБРАТЬ ДИАГНОСТИКУ». Версия 0.4.0 дополнительно исследует DRM state, Writeback properties и доступные debugfs-сведения только на чтение."
             textSize = 14f; setTextColor(dark); setPadding(12, 12, 12, 12); setBackgroundColor(Color.WHITE)
         }
         val scroll = ScrollView(this); scroll.addView(output)
@@ -170,6 +170,34 @@ class MainActivity : Activity() {
             }
         }
 
+        section("DRM / HWC STATE SNAPSHOT (READ-ONLY)")
+        val statePaths = listOf(
+            "/sys/kernel/debug/dri/0/state", "/sys/kernel/debug/dri/0/clients",
+            "/sys/kernel/debug/dri/0/name", "/sys/kernel/debug/dri/128/state",
+            "/sys/kernel/debug/dri/128/clients", "/sys/kernel/debug/dri/128/name",
+            "/sys/kernel/debug/dri/0/framebuffer", "/sys/kernel/debug/dri/0/framebuffers"
+        )
+        statePaths.forEach { path ->
+            val f = File(path)
+            lines += if (!f.exists()) "$path: NOT_FOUND_OR_HIDDEN" else if (!f.canRead()) "$path: EXISTS_BUT_NOT_READABLE" else
+                "$path: " + runCatching { f.readText().take(12000).ifBlank { "(empty)" } }.getOrElse { "READ_ERROR: ${it.javaClass.simpleName}: ${it.message}" }
+        }
+        section("WRITEBACK CONNECTOR SYSFS SNAPSHOT (READ-ONLY)")
+        val wb = File("/sys/class/drm")
+        if (wb.isDirectory && wb.canRead()) wb.listFiles()?.filter { it.name.contains("Writeback", true) }?.forEach { connector ->
+            lines += "WRITEBACK OBJECT: ${connector.name}"
+            connector.listFiles()?.sortedBy { it.name }?.forEach { attr ->
+                if (attr.isFile) lines += "  ${attr.name}: " + if (attr.canRead()) runCatching { attr.readText().trim().take(2000).ifBlank { "(empty)" } }.getOrElse { "READ_ERROR: ${it.javaClass.simpleName}" } else "NOT_READABLE"
+            }
+        }
+        section("AMLOGIC SCALER INTERFACE INVENTORY (READ-ONLY)")
+        listOf("/sys/class/video", "/sys/class/display").forEach { dirPath ->
+            val dir = File(dirPath)
+            if (dir.isDirectory && dir.canRead()) dir.listFiles()?.filter { Regex("(?i)(axis|scale|crop|screen_mode|window|pip|blend|position)").containsMatchIn(it.name) }?.sortedBy { it.name }?.forEach { f ->
+                lines += "${f.path}: " + if (f.canRead()) runCatching { f.readText().trim().take(1000).ifBlank { "(empty)" } }.getOrElse { "READ_ERROR: ${it.javaClass.simpleName}" } else "NOT_READABLE"
+            }
+        }
+
         section("PERMISSIONS / LIMITATIONS")
         lines += "App UID: ${android.os.Process.myUid()}"
         lines += "No root access requested. No sysfs writes performed."
@@ -242,7 +270,7 @@ class MainActivity : Activity() {
     private fun shareReport() {
         if (report.isBlank()) runProbe()
         val intent = Intent(Intent.ACTION_SEND).apply {
-            type = "text/plain"; putExtra(Intent.EXTRA_SUBJECT, "Gecko Display Diagnostics 0.3.0"); putExtra(Intent.EXTRA_TEXT, report)
+            type = "text/plain"; putExtra(Intent.EXTRA_SUBJECT, "Gecko Display Diagnostics 0.4.0"); putExtra(Intent.EXTRA_TEXT, report)
         }
         startActivity(Intent.createChooser(intent, "Отправить диагностический отчёт"))
     }
