@@ -142,7 +142,7 @@ static void scanCard(int fd, std::ostringstream& o) {
     if (!callIoctl(fd, DRM_IOCTL_MODE_GETRESOURCES_LOCAL, &r)) { o << "  GETRESOURCES detail failed: " << errText() << "\n"; return; }
     o << "  Resources: framebuffers="<<r.count_fbs<<", CRTCs="<<r.count_crtcs<<", connectors="<<r.count_connectors<<", encoders="<<r.count_encoders<<"\n";
     o << "  Dimensions: "<<r.min_width<<"x"<<r.min_height<<" .. "<<r.max_width<<"x"<<r.max_height<<"\n";
-    for(uint32_t id:crtcs) o << "  CRTC id="<<id<<" (listed; no state change)\n";
+    for(uint32_t id:crtcs) { o << "  CRTC id="<<id<<" (listed; no state change)\n"; printObjectProperties(fd,id,0xccccccccu,o); }
     for(uint32_t id:encs) {
         drm_mode_get_encoder_local e{}; e.encoder_id=id;
         if(callIoctl(fd,DRM_IOCTL_MODE_GETENCODER_LOCAL,&e))
