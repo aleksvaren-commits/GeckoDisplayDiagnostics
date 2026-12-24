@@ -1,30 +1,19 @@
-# Gecko Display Diagnostics 0.2
+# Gecko Display Diagnostics 0.3.0
 
-Расширенная read-only диагностика дисплейного тракта Amlogic T7 / Android 14.
+Read-only diagnostic utility for Amlogic Android display pipelines.
 
-Собирает Build fingerprint и SoC properties; активный и поддерживаемые режимы дисплея; известные sysfs-пути Amlogic; ограниченный поиск доступных OSD/DRM/KMS/display-узлов в `/sys/class` и `/sys/devices/platform`; наличие `/dev/dri`, `/dev/graphics`, debugfs и других устройств.
+## 0.3.0
+- Adds a native DRM probe for driver version and read-only DRM capabilities.
+- Enumerates DRM resources, connectors, encoders, universal planes, plane pixel formats and object properties when permitted.
+- Inspects connector properties, including Writeback-related properties and readable format blobs.
+- Opens DRM nodes with O_RDONLY only.
+- Does not perform modesetting, framebuffer creation, plane assignment, atomic commits, sysfs writes, root, Accessibility, MediaProjection, hidden SurfaceFlinger APIs or vendor HAL calls.
+- The Universal Planes client capability is requested only on this probe's file descriptor to make plane enumeration possible; it does not change display hardware state.
 
-Приложение работает с UID обычного приложения. Не использует root, Accessibility, MediaProjection, скрытые API, `dumpsys` или привилегированные shell-команды. Не пишет в sysfs и не меняет режимы дисплея. `NOT_FOUND_OR_HIDDEN` означает, что путь не виден приложению, но не доказывает отсутствие функции в ядре или HAL. Поиск ограничен глубиной 3 и бюджетом 500 записей на корень.
+## Build
+Android Gradle Plugin 8.7.3, Gradle 8.9, JDK 17, Android SDK 35, NDK 27.2.12479018, CMake 3.22.1.
 
-Сборка: GitHub Actions workflow `Build debug APK`; артефакт `app-debug.apk`.
+The native probe uses Linux DRM information ioctls. Some queries may be denied by the vendor driver or SELinux. An unavailable query is reported rather than treated as proof that the hardware feature is absent.
 
-
-## Версия 0.2.2
-Исправлена ошибка компиляции: удалено обращение к недоступному свойству `Display.type`. Остальные диагностические проверки сохранены.
-
-
-Версия 0.2.2: упрощено перечисление дополнительных дисплеев до стабильных публичных полей `displayId` и `name`, чтобы исключить несовместимые свойства vendor SDK.
-
-
-## Версия 0.2.4 — Display Access & Permissions Probe
-
-Дополнительно собирает только читаемую информацию о доступе приложения к sysfs, DRM и display-узлам: доступность, тип узла, UID/GID владельца, режим доступа, результат `canRead/canWrite` и короткое значение файла там, где чтение разрешено. Никаких записей, root-команд, Accessibility или MediaProjection. `canWrite` — только проверка API-доступа, запись не выполняется.
-
-Особенно важны результаты для `/dev/dri/card0`, `/dev/dri/renderD128`, `/sys/class/video/hscaler_8tap_en`, `/sys/class/video/pre_hscaler_rate`, `/sys/class/video/pre_vscaler_rate` и OSD/DRM каталогов.
-
-
-## Дополнения 0.2.4
-- Читает стандартные sysfs-атрибуты DRM-коннекторов (`status`, `enabled`, `dpms`, `modes` и доступные дополнительные поля).
-- Выполняет только безопасный тест `open()`/`close()` для `/dev/dri/card0`, `/dev/dri/renderD128` и `/dev/amvideo` в режимах O_RDONLY и O_RDWR.
-- Не вызывает DRM ioctl, не меняет режимы, не записывает в sysfs и не выполняет modeset.
-- Успешное открытие устройства не означает наличия прав на управление экраном или DRM-плоскостями.
+## Safety
+This tool is diagnostic only. It never writes sysfs nodes and never issues DRM modeset, plane configuration, framebuffer, or atomic commit requests.

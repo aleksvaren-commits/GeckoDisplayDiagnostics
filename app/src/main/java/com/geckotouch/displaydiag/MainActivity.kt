@@ -32,7 +32,7 @@ class MainActivity : Activity() {
         window.decorView.systemUiVisibility = android.view.View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or android.view.View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
         val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(22, 16, 22, 16); setBackgroundColor(cream) }
         root.addView(TextView(this).apply {
-            text = "GECKO DISPLAY DIAGNOSTICS 0.2.4\nAmlogic T7 / DRM connector & device-open probe"
+            text = "GECKO DISPLAY DIAGNOSTICS 0.3.0\nAmlogic T7 / DRM capabilities, planes & writeback probe"
             textSize = 23f; setTextColor(darkGreen); setTypeface(null, android.graphics.Typeface.BOLD)
         })
         root.addView(TextView(this).apply {
@@ -44,7 +44,7 @@ class MainActivity : Activity() {
         actions.addView(Button(this).apply { text = "ПОДЕЛИТЬСЯ ОТЧЁТОМ"; setOnClickListener { shareReport() } })
         root.addView(actions)
         output = TextView(this).apply {
-            text = "Нажмите «СОБРАТЬ ДИАГНОСТИКУ». Версия 0.2.4 проверяет DRM-узлы безопасным открытием/закрытием без ioctl и записи, а также читает состояние DRM-коннекторов."
+            text = "Нажмите «СОБРАТЬ ДИАГНОСТИКУ». Версия 0.3.0 дополнительно запрашивает DRM resources, planes и свойства коннекторов только информационными ioctl."
             textSize = 14f; setTextColor(dark); setPadding(12, 12, 12, 12); setBackgroundColor(Color.WHITE)
         }
         val scroll = ScrollView(this); scroll.addView(output)
@@ -147,7 +147,7 @@ class MainActivity : Activity() {
         }
         lines += "Successful open only confirms that the process can obtain a file descriptor. It does NOT prove modeset, plane, or full-screen control permission."
 
-        section("DRM NODE DETAILS")
+        section("DRM CAPABILITIES / CONNECTORS / PLANES / WRITEBACK")\n        lines += try { NativeDrmProbe.runNative() } catch (e: Throwable) { "Native DRM probe unavailable: ${e.javaClass.simpleName}: ${e.message}" }\n\n        section("DRM NODE DETAILS")
         listOf("/dev/dri", "/sys/class/drm").forEach { dirPath ->
             val dir = File(dirPath)
             lines += "$dirPath: " + if (dir.isDirectory && dir.canRead()) {
@@ -239,7 +239,7 @@ class MainActivity : Activity() {
     private fun shareReport() {
         if (report.isBlank()) runProbe()
         val intent = Intent(Intent.ACTION_SEND).apply {
-            type = "text/plain"; putExtra(Intent.EXTRA_SUBJECT, "Gecko Display Diagnostics 0.2.4"); putExtra(Intent.EXTRA_TEXT, report)
+            type = "text/plain"; putExtra(Intent.EXTRA_SUBJECT, "Gecko Display Diagnostics 0.3.0"); putExtra(Intent.EXTRA_TEXT, report)
         }
         startActivity(Intent.createChooser(intent, "Отправить диагностический отчёт"))
     }

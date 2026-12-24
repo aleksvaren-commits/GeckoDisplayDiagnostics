@@ -1,0 +1,5 @@
+cmake_minimum_required(VERSION 3.22.1)
+project(drmprobe)
+add_library(drmprobe SHARED drm_probe.cpp)
+find_library(log-lib log)
+target_link_libraries(drmprobe ${log-lib})
