@@ -172,7 +172,7 @@ class MainActivity : Activity() {
         lines += "No root access requested. No sysfs writes performed."
         lines += "Ordinary-app UID only. No privileged shell commands, dumpsys, hidden SurfaceFlinger APIs or vendor HAL calls."
         lines += "NOT_FOUND_OR_HIDDEN means the path is not visible to this app; it does not prove the kernel/HAL lacks the feature. SELinux may hide nodes."
-        report = "GECKO DISPLAY DIAGNOSTICS 0.2.4\nGenerated: ${java.util.Date()}\n" + lines.joinToString("\n")
+        report = "GECKO DISPLAY DIAGNOSTICS 0.3.0\nGenerated: ${java.util.Date()}\n" + lines.joinToString("\n")
         output.text = report
     }
 
