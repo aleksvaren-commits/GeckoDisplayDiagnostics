@@ -147,7 +147,10 @@ class MainActivity : Activity() {
         }
         lines += "Successful open only confirms that the process can obtain a file descriptor. It does NOT prove modeset, plane, or full-screen control permission."
 
-        section("DRM CAPABILITIES / CONNECTORS / PLANES / WRITEBACK")\n        lines += try { NativeDrmProbe.runNative() } catch (e: Throwable) { "Native DRM probe unavailable: ${e.javaClass.simpleName}: ${e.message}" }\n\n        section("DRM NODE DETAILS")
+        section("DRM CAPABILITIES / CONNECTORS / PLANES / WRITEBACK")
+        lines += try { NativeDrmProbe.runNative() } catch (e: Throwable) { "Native DRM probe unavailable: ${e.javaClass.simpleName}: ${e.message}" }
+
+        section("DRM NODE DETAILS")
         listOf("/dev/dri", "/sys/class/drm").forEach { dirPath ->
             val dir = File(dirPath)
             lines += "$dirPath: " + if (dir.isDirectory && dir.canRead()) {
