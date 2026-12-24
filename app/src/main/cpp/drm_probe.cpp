@@ -124,7 +124,7 @@ static void printProperty(int fd, uint32_t id, uint64_t value, std::ostringstrea
     o << "\n";
 }
 static void printObjectProperties(int fd, uint32_t object, uint32_t type, std::ostringstream& o) {
-    struct ObjProps { uint32_t count_props; uint64_t props_ptr, prop_values_ptr; uint32_t obj_id, obj_type; };
+    struct ObjProps { uint64_t props_ptr, prop_values_ptr; uint32_t count_props, obj_id, obj_type; };
     ObjProps obj{}; obj.obj_id=object; obj.obj_type=type;
     unsigned long req = _IOWR('d', 0xB9, ObjProps);
     if (!callIoctl(fd, req, &obj)) { o << "    properties unavailable: " << errText() << "\n"; return; }
