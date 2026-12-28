@@ -4,9 +4,16 @@ import android.app.Activity
 import android.app.ActivityManager
 import android.content.Intent
 import android.graphics.Color
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.RectF
+import android.view.SurfaceHolder
+import android.view.SurfaceView
 import android.hardware.display.DisplayManager
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.system.Os
 import android.system.OsConstants
 import android.util.DisplayMetrics
@@ -23,6 +30,9 @@ class MainActivity : Activity() {
     private val cream = Color.rgb(247, 249, 242)
     private var report = ""
     private lateinit var output: TextView
+    private lateinit var rootLayout: LinearLayout
+    private var testSurface: SurfaceView? = null
+    private var testVisible = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -31,6 +41,7 @@ class MainActivity : Activity() {
         window.navigationBarColor = cream
         window.decorView.systemUiVisibility = android.view.View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or android.view.View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
         val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(22, 16, 22, 16); setBackgroundColor(cream) }
+        rootLayout = root
         root.addView(TextView(this).apply {
             text = "GECKO DISPLAY DIAGNOSTICS 0.4.0\nAmlogic T7 / DRM state, Writeback & HWC inspector"
             textSize = 23f; setTextColor(darkGreen); setTypeface(null, android.graphics.Typeface.BOLD)
@@ -42,9 +53,10 @@ class MainActivity : Activity() {
         val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         actions.addView(Button(this).apply { text = "СОБРАТЬ ДИАГНОСТИКУ"; setOnClickListener { runProbe() } })
         actions.addView(Button(this).apply { text = "ПОДЕЛИТЬСЯ ОТЧЁТОМ"; setOnClickListener { shareReport() } })
+        actions.addView(Button(this).apply { text = "ТЕСТ OSD-СЛОЯ"; setOnClickListener { toggleSurfaceTest() } })
         root.addView(actions)
         output = TextView(this).apply {
-            text = "Нажмите «СОБРАТЬ ДИАГНОСТИКУ». Версия 0.4.0 дополнительно исследует DRM state, Writeback properties и доступные debugfs-сведения только на чтение."
+            text = "Нажмите «СОБРАТЬ ДИАГНОСТИКУ». Версия 0.5.0 добавляет безопасный SurfaceView-тест дополнительного масштабируемого слоя и сравнение DRM/HWC-состояния."
             textSize = 14f; setTextColor(dark); setPadding(12, 12, 12, 12); setBackgroundColor(Color.WHITE)
         }
         val scroll = ScrollView(this); scroll.addView(output)
@@ -203,8 +215,80 @@ class MainActivity : Activity() {
         lines += "No root access requested. No sysfs writes performed."
         lines += "Ordinary-app UID only. No privileged shell commands, dumpsys, hidden SurfaceFlinger APIs or vendor HAL calls."
         lines += "NOT_FOUND_OR_HIDDEN means the path is not visible to this app; it does not prove the kernel/HAL lacks the feature. SELinux may hide nodes."
-        report = "GECKO DISPLAY DIAGNOSTICS 0.3.0\nGenerated: ${java.util.Date()}\n" + lines.joinToString("\n")
+        report = "GECKO DISPLAY DIAGNOSTICS 0.5.0\nGenerated: ${java.util.Date()}\n" + lines.joinToString("\n")
         output.text = report
+    }
+
+    private fun toggleSurfaceTest() {
+        if (testVisible) {
+            testSurface?.let { rootLayout.removeView(it) }
+            testSurface = null
+            testVisible = false
+            report += "\\n\\n========== SURFACEVIEW OSD CANDIDATE TEST: AFTER HIDE ==========\\n" + readDrmStateForTest()
+            output.text = report
+            return
+        }
+        report = "GECKO DISPLAY DIAGNOSTICS 0.5.0\\nGenerated: ${java.util.Date()}\\n" +
+            "========== SURFACEVIEW OSD CANDIDATE TEST: BEFORE SHOW ==========\\n" + readDrmStateForTest()
+        val surface = SurfaceView(this)
+        surface.setZOrderOnTop(false)
+        surface.holder.setFormat(android.graphics.PixelFormat.RGBA_8888)
+        surface.holder.setFixedSize(640, 360)
+        surface.holder.addCallback(object : SurfaceHolder.Callback {
+            override fun surfaceCreated(holder: SurfaceHolder) { drawTestPattern(holder) }
+            override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) { drawTestPattern(holder) }
+            override fun surfaceDestroyed(holder: SurfaceHolder) {}
+        })
+        val params = LinearLayout.LayoutParams(1280, 720)
+        params.gravity = Gravity.CENTER_HORIZONTAL
+        rootLayout.addView(surface, 3, params)
+        testSurface = surface
+        testVisible = true
+        output.text = "Тестовый SurfaceView показан в окне 1280×720 с буфером 640×360. Это обычный Android-слой; прямые DRM/OSD-команды не выполняются. Снимок HWC будет добавлен через секунду. Нажмите «ТЕСТ OSD-СЛОЯ» повторно, чтобы убрать слой и записать контрольный снимок."
+        Handler(Looper.getMainLooper()).postDelayed({
+            if (testVisible) {
+                report += "\\n\\n========== SURFACEVIEW OSD CANDIDATE TEST: WHILE VISIBLE ==========\\n" + readDrmStateForTest()
+                report += "\\n\\nTEST CONFIG: SurfaceView buffer=640x360; destination=1280x720; scaling requested through public Android SurfaceView sizing; no DRM ioctls for modeset/plane assignment and no sysfs writes."
+                output.text = "Снимок состояния во время показа слоя добавлен в отчёт. Уберите тестовый слой повторным нажатием, чтобы получить контрольный снимок после скрытия."
+            }
+        }, 1200)
+    }
+
+    private fun drawTestPattern(holder: SurfaceHolder) {
+        val canvas = runCatching { holder.lockCanvas() }.getOrNull() ?: return
+        try {
+            val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+            canvas.drawColor(Color.rgb(20, 35, 55))
+            val w = canvas.width.toFloat()
+            val h = canvas.height.toFloat()
+            paint.color = Color.WHITE
+            paint.textSize = 34f
+            canvas.drawText("GECKO OSD / SURFACEVIEW TEST", 28f, 52f, paint)
+            paint.color = Color.rgb(0, 220, 180)
+            canvas.drawRect(RectF(20f, 80f, w - 20f, h - 20f), paint.apply { style = Paint.Style.STROKE; strokeWidth = 5f })
+            paint.style = Paint.Style.FILL
+            for (i in 1..7) {
+                val x = w * i / 8f
+                val y = h * i / 8f
+                paint.color = if (i % 2 == 0) Color.YELLOW else Color.CYAN
+                canvas.drawLine(x, 90f, x, h - 30f, paint)
+                canvas.drawLine(30f, y, w - 30f, y, paint)
+            }
+            paint.color = Color.WHITE
+            paint.textSize = 24f
+            canvas.drawText("640x360 buffer -> 1280x720 view", 34f, h - 42f, paint)
+        } finally {
+            holder.unlockCanvasAndPost(canvas)
+        }
+    }
+
+    private fun readDrmStateForTest(): String {
+        val paths = listOf("/sys/kernel/debug/dri/0/state", "/sys/kernel/debug/dri/0/clients", "/sys/kernel/debug/dri/0/name")
+        return paths.joinToString("\\n") { path ->
+            val f = File(path)
+            "$path: " + if (!f.exists()) "NOT_FOUND_OR_HIDDEN" else if (!f.canRead()) "EXISTS_BUT_NOT_READABLE" else
+                runCatching { f.readText().take(16000).ifBlank { "(empty)" } }.getOrElse { "READ_ERROR: ${it.javaClass.simpleName}: ${it.message}" }
+        }
     }
 
     private fun probeDeviceOpen(file: File): String {
