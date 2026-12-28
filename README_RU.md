@@ -1,4 +1,4 @@
-# Gecko Display Diagnostics 0.4.0
+# Gecko Display Diagnostics 0.5.0
 
 Read-only diagnostic utility for Amlogic Android display pipelines.
 
@@ -10,7 +10,7 @@ Read-only diagnostic utility for Amlogic Android display pipelines.
 - Does not write sysfs, configure planes, create framebuffers, perform modesetting, issue atomic commits or capture display output.
 - Debugfs visibility is kernel- and SELinux-dependent. An unavailable file is not proof that the corresponding feature is absent.
 
-## Build
+## 0.5.0\n- Adds a safe public-API SurfaceView candidate-layer experiment: a 640×360 buffer displayed in a 1280×720 view.\n- Captures read-only DRM/HWC state and DRM clients before and while the SurfaceView is visible, plus a control snapshot after hiding it.\n- Does not issue DRM modeset/plane-assignment ioctls, write sysfs, request DRM master, or capture the system display. A SurfaceView is only a candidate for hardware overlay; actual HWC/plane assignment must be verified from the device snapshot.\n\n## Build
 Android Gradle Plugin 8.7.3, Gradle 8.9, JDK 17, Android SDK 35, NDK 27.2.12479018, CMake 3.22.1.
 
 ## Safety
